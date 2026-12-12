@@ -1,66 +1,87 @@
-import React, { useState } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Paper, 
-  IconButton, 
-  Tooltip 
-} from '@mui/material';
+import React from 'react';
+import { Avatar, Box, IconButton, Tooltip, Typography } from '@mui/material';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { formatText } from '../utils/formatText';
 
-const Message = ({ text, sender }) => {
-  const [copied, setCopied] = useState(false);
+// Formatação do tempo
+const formatTime = (timestamp) =>
+  new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+export const BotAvatar = ({ size = 34 }) => (
+  <Avatar
+    sx={{
+      width: size,
+      height: size,
+      color: '#fff',
+      background: 'linear-gradient(135deg, #14b8a6, #0f766e)',
+    }}
+  >
+    <AutoAwesomeIcon sx={{ fontSize: size * 0.55 }} />
+  </Avatar>
+);
 
-  const formatText = (text) => {
-    return text.split('\n').map((paragraph, i) => (
-      <Typography key={i} paragraph sx={{ mb: 0 }}>
-        {paragraph || <br />}
-      </Typography>
-    ));
-  };
+const Message = ({ message, onCopy }) => {
+  const { text, sender, timestamp, metadata, error } = message;
+  const isUser = sender === 'user';
 
   return (
-    <Paper
-      elevation={2}
-      sx={{
-        p: 2,
-        maxWidth: '80%',
-        backgroundColor: sender === 'user' ? 'primary.main' : 'background.paper',
-        color: sender === 'user' ? 'primary.contrastText' : 'text.primary',
-        borderRadius: sender === 'user' 
-          ? '18px 18px 4px 18px' 
-          : '18px 18px 18px 4px',
-      }}
+    <Box
+      component="li"
+      sx={{ display: 'flex', gap: 1.5, justifyContent: isUser ? 'flex-end' : 'flex-start' }}
     >
-      <Box sx={{ position: 'relative' }}>
-        {formatText(text)}
-        {sender === 'bot' && (
-          <Tooltip title={copied ? 'Copiado!' : 'Copiar'} placement="top">
-            <IconButton
-              size="small"
-              onClick={handleCopy}
-              sx={{
-                position: 'absolute',
-                top: -16,
-                right: -16,
-                backgroundColor: 'background.paper',
-                '&:hover': {
-                  backgroundColor: 'action.hover',
-                },
-              }}
-            >
-              <ContentCopyIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        )}
+      {!isUser && <BotAvatar />}
+
+      <Box
+        sx={{
+          maxWidth: { xs: '86%', sm: '80%' },
+          minWidth: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: isUser ? 'flex-end' : 'flex-start',
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: '100%',
+            px: 2,
+            py: 1.25,
+            fontSize: 15,
+            overflowWrap: 'anywhere',
+            border: '1px solid',
+            borderColor: error ? 'error.main' : isUser ? 'transparent' : 'divider',
+            borderRadius: isUser ? '18px 18px 4px 18px' : '4px 18px 18px 18px',
+            color: isUser ? '#fff' : 'text.primary',
+            background: isUser
+              ? 'linear-gradient(135deg, #0f766e, #115e59)'
+              : error
+                ? '#fef2f2'
+                : '#fff',
+          }}
+        >
+          {isUser ? <Box sx={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>{text}</Box> : formatText(text)}
+        </Box>
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, mx: 0.5, minHeight: 26 }}>
+          <Typography variant="caption" color="text.secondary">
+            {formatTime(timestamp)}
+            {metadata?.model && ` · ${metadata.model}`}
+          </Typography>
+          {!isUser && !error && (
+            <Tooltip title="Copiar mensagem">
+              <IconButton
+                size="small"
+                aria-label="Copiar mensagem"
+                onClick={() => onCopy(text)}
+                sx={{ color: 'text.secondary' }}
+              >
+                <ContentCopyIcon sx={{ fontSize: 15 }} />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
       </Box>
-    </Paper>
+    </Box>
   );
 };
 

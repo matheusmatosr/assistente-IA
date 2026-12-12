@@ -87,6 +87,7 @@ export const checkServerStatus = async () => {
       status: data.status,
       ollamaStatus: data.services?.ollama === 'connected' ? 'connected' : 'disconnected',
       modelStatus: data.services?.model?.status || 'unavailable',
+      modelName: data.services?.model?.name || '',
       error: null
     };
   } catch (error) {

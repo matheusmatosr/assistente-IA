@@ -1,35 +1,72 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Box, 
-  Button, 
-  Paper, 
-  List, 
-  ListItem, 
-  CircularProgress,
-  IconButton,
-  TextField,
-  Typography,
-  Tooltip,
-  Alert,
-  Snackbar
-} from '@mui/material';
-import SendIcon from '@mui/icons-material/Send';
-import DeleteIcon from '@mui/icons-material/Delete';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import InfoIcon from '@mui/icons-material/Info';
+import { Alert, Box, Button, IconButton, Snackbar, Tooltip, Typography } from '@mui/material';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import Message, { BotAvatar } from './Message';
+import SendMessageForm from './SendMessageForm';
 import { sendMessageToOllama, checkServerStatus } from '../services/ollamaService';
+
+const STATUS = {
+  ready: { label: 'Online', color: 'success.main' },
+  loading: { label: 'Conectando...', color: 'warning.main' },
+  error: { label: 'Sem conexão', color: 'error.main' },
+};
+
+const SUGGESTIONS = [
+  'Explique o que é uma API REST',
+  'Qual a diferença entre let e const?',
+  'Crie uma função que valida e-mail',
+  'Me dê ideias de projetos com React',
+];
+
+const COLUMN = { width: '100%', maxWidth: 820, mx: 'auto', px: { xs: 2, sm: 3 } };
+
+const TypingIndicator = () => (
+  <Box component="li" role="status" aria-label="A IA está pensando" sx={{ display: 'flex', gap: 1.5 }}>
+    <BotAvatar />
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 0.75,
+        px: 2,
+        height: 44,
+        border: '1px solid',
+        borderColor: 'divider',
+        borderRadius: '4px 18px 18px 18px',
+        bgcolor: 'background.paper',
+        '@keyframes pulsar': {
+          '0%, 60%, 100%': { opacity: 0.3, transform: 'translateY(0)' },
+          '30%': { opacity: 1, transform: 'translateY(-3px)' },
+        },
+      }}
+    >
+      {[0, 1, 2].map((i) => (
+        <Box
+          key={i}
+          sx={{
+            width: 7,
+            height: 7,
+            borderRadius: '50%',
+            bgcolor: 'primary.main',
+            animation: `pulsar 1.2s ${i * 0.15}s infinite`,
+          }}
+        />
+      ))}
+    </Box>
+  </Box>
+);
 
 const Chat = () => {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [inputMessage, setInputMessage] = useState('');
   const [modelStatus, setModelStatus] = useState('loading');
+  const [modelName, setModelName] = useState('');
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: '',
     severity: 'info'
   });
-  const messagesEndRef = useRef(null);
+  const scrollRef = useRef(null);
 
   // Verifica o status do servidor ao carregar
   useEffect(() => {
@@ -42,6 +79,7 @@ const Chat = () => {
                       status.modelStatus === 'available';
         
         setModelStatus(isReady ? 'ready' : 'error');
+        setModelName(status.modelName || '');
         
         if (!isReady) {
           let errorMsg = 'O servidor de IA não está disponível';
@@ -80,13 +118,10 @@ const Chat = () => {
   }, [messages]);
 
   // Rolagem automática
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    const area = scrollRef.current;
+    if (area) area.scrollTop = area.scrollHeight;
+  }, [messages, isLoading]);
 
   // Snackbar (notificações)
   const showSnackbar = (message, severity = 'info') => {
@@ -102,22 +137,21 @@ const Chat = () => {
   };
 
   // Envia mensagem para o Ollama
-  const handleSendMessage = async () => {
-    if (!inputMessage.trim() || isLoading || modelStatus !== 'ready') return;
+  const handleSendMessage = async (text) => {
+    if (!text.trim() || isLoading || modelStatus !== 'ready') return;
 
     const userMessage = { 
-      text: inputMessage, 
+      text, 
       sender: 'user',
       timestamp: new Date().toISOString(),
       metadata: null
     };
     
     setMessages(prev => [...prev, userMessage]);
-    setInputMessage('');
     setIsLoading(true);
 
     try {
-      const response = await sendMessageToOllama(inputMessage);
+      const response = await sendMessageToOllama(text);
       
       const botMessage = { 
         text: response.text,
@@ -153,204 +187,140 @@ const Chat = () => {
     showSnackbar('Mensagem copiada!', 'success');
   };
 
-  // Tecla Enter para enviar
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
-    }
-  };
-
-  // Formatação do tempo
-  const formatTime = (timestamp) => {
-    return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
+  const status = STATUS[modelStatus];
+  const isReady = modelStatus === 'ready';
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Status do Modelo */}
-      <Box sx={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        mb: 1,
-        p: 1,
-        backgroundColor: modelStatus === 'ready' ? 'success.light' : 'error.light',
-        color: 'white',
-        borderRadius: 1
-      }}>
-        <InfoIcon sx={{ mr: 1 }} />
-        <Typography variant="body2">
-          {modelStatus === 'ready' 
-            ? 'Conectado ao Qwen2.5:7b' 
-            : modelStatus === 'loading' 
-              ? 'Conectando...' 
-              : 'Erro de conexão'}
-        </Typography>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
+      {/* Cabeçalho com o status do modelo */}
+      <Box component="header" sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Box sx={{ ...COLUMN, display: 'flex', alignItems: 'center', gap: 1.5, py: 1.5 }}>
+          <BotAvatar size={42} />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography component="h1" sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.3 }}>
+              Assistente IA
+            </Typography>
+            <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <Box sx={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', bgcolor: status.color }} />
+              <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
+                {status.label}
+                {modelName && ` · ${modelName}`}
+              </Typography>
+            </Box>
+          </Box>
+          <Tooltip title="Limpar conversa">
+            <span>
+              <IconButton
+                aria-label="Limpar conversa"
+                onClick={handleClearChat}
+                disabled={messages.length === 0 || isLoading}
+                sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+              >
+                <DeleteOutlineIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Box>
       </Box>
 
-      {/* Área de Mensagens */}
-      <Paper elevation={3} sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-        <Box sx={{ flex: 1, overflow: 'auto', p: 2 }}>
-          <List sx={{ width: '100%' }}>
-            {messages.length === 0 && (
-              <ListItem sx={{ justifyContent: 'center' }}>
-                <Typography color="text.secondary">
-                  {modelStatus === 'ready' 
-                    ? 'Envie uma mensagem para começar' 
-                    : 'Aguardando conexão com o servidor...'}
-                </Typography>
-              </ListItem>
-            )}
-
-            {messages.map((msg, index) => (
-              <ListItem 
-                key={index} 
-                sx={{ 
-                  display: 'flex', 
-                  justifyContent: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-                  px: 0,
-                  py: 1
-                }}
-              >
-                <Box sx={{ 
-                  maxWidth: '85%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: msg.sender === 'user' ? 'flex-end' : 'flex-start'
-                }}>
-                  <Paper
-                    elevation={2}
-                    sx={{
-                      p: 2,
-                      backgroundColor: msg.sender === 'user' 
-                        ? 'primary.main' 
-                        : msg.error 
-                          ? 'error.light' 
-                          : 'background.paper',
-                      color: msg.sender === 'user' ? 'primary.contrastText' : 'text.primary',
-                      borderRadius: msg.sender === 'user' 
-                        ? '18px 18px 4px 18px' 
-                        : '18px 18px 18px 4px',
-                      position: 'relative'
-                    }}
-                  >
-                    {msg.text.split('\n').map((paragraph, i) => (
-                      <Typography key={i} paragraph sx={{ mb: 0, whiteSpace: 'pre-wrap' }}>
-                        {paragraph || <br />}
-                      </Typography>
-                    ))}
-
-                    {msg.sender === 'bot' && !msg.error && (
-                      <Tooltip title="Copiar mensagem">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleCopyMessage(msg.text)}
-                          sx={{
-                            position: 'absolute',
-                            top: 4,
-                            right: 4,
-                            color: 'text.secondary'
-                          }}
-                        >
-                          <ContentCopyIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    )}
-                  </Paper>
-
-                  <Typography 
-                    variant="caption" 
-                    color="text.secondary" 
-                    sx={{ mt: 0.5, mx: 1 }}
-                  >
-                    {formatTime(msg.timestamp)}
-                    {msg.metadata?.model && ` · ${msg.metadata.model}`}
-                  </Typography>
-                </Box>
-              </ListItem>
-            ))}
-
-            {isLoading && (
-              <ListItem sx={{ justifyContent: 'flex-start', px: 0 }}>
-                <Box sx={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  color: 'text.secondary',
-                  px: 2,
-                  py: 1
-                }}>
-                  <CircularProgress size={20} sx={{ mr: 1 }} />
-                  <Typography variant="body2">Qwen2.5 está pensando...</Typography>
-                </Box>
-              </ListItem>
-            )}
-            <div ref={messagesEndRef} />
-          </List>
-        </Box>
-        
-        {/* Área de Input */}
-        <Box sx={{ 
-          p: 2, 
-          borderTop: '1px solid', 
-          borderColor: 'divider',
-          backgroundColor: 'background.default'
-        }}>
-          <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
-            <TextField
-              fullWidth
-              multiline
-              maxRows={4}
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              onKeyPress={handleKeyPress}
-              placeholder={
-                modelStatus === 'ready' 
-                  ? "Digite sua mensagem..." 
-                  : "Aguardando conexão com o servidor..."
-              }
-              variant="outlined"
-              size="small"
-              disabled={modelStatus !== 'ready' || isLoading}
-            />
-            <Tooltip title="Enviar mensagem">
-              <span>
-                <IconButton 
-                  color="primary" 
-                  onClick={handleSendMessage} 
-                  disabled={
-                    !inputMessage.trim() || 
-                    isLoading || 
-                    modelStatus !== 'ready'
-                  }
-                >
-                  <SendIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Box>
-          <Button
-            fullWidth
-            variant="outlined"
-            color="error"
-            startIcon={<DeleteIcon />}
-            onClick={handleClearChat}
-            disabled={messages.length === 0}
+      {/* Área de mensagens */}
+      <Box
+        ref={scrollRef}
+        component="main"
+        sx={{ flex: 1, overflowY: 'auto', scrollbarWidth: 'thin', scrollbarColor: '#a9c5bf transparent' }}
+      >
+        {messages.length === 0 ? (
+          <Box
+            sx={{
+              ...COLUMN,
+              minHeight: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              py: 4,
+            }}
           >
-            Limpar Conversa
-          </Button>
-        </Box>
-      </Paper>
+            <BotAvatar size={64} />
+            <Typography component="h2" sx={{ mt: 2.5, fontSize: { xs: 24, sm: 30 }, fontWeight: 700 }}>
+              Como posso ajudar?
+            </Typography>
+            <Typography sx={{ mt: 0.5, mb: 3.5, color: 'text.secondary' }}>
+              {isReady
+                ? 'Envie uma mensagem ou comece por uma sugestão.'
+                : modelStatus === 'loading'
+                  ? 'Aguardando conexão com o servidor...'
+                  : 'Não foi possível conectar ao servidor de IA.'}
+            </Typography>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                width: '100%',
+                maxWidth: 620,
+                gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              }}
+            >
+              {SUGGESTIONS.map((suggestion) => (
+                <Button
+                  key={suggestion}
+                  disabled={!isReady}
+                  onClick={() => handleSendMessage(suggestion)}
+                  sx={{
+                    justifyContent: 'flex-start',
+                    textAlign: 'left',
+                    px: 2,
+                    py: 1.5,
+                    fontWeight: 500,
+                    color: 'text.primary',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
+                    '&:hover': { borderColor: 'primary.main', bgcolor: '#eaf8f4' },
+                  }}
+                >
+                  {suggestion}
+                </Button>
+              ))}
+            </Box>
+          </Box>
+        ) : (
+          <Box
+            component="ul"
+            sx={{ ...COLUMN, display: 'flex', flexDirection: 'column', gap: 1.5, listStyle: 'none', my: 0, py: 3 }}
+          >
+            {messages.map((msg, index) => (
+              <Message key={index} message={msg} onCopy={handleCopyMessage} />
+            ))}
+            {isLoading && <TypingIndicator />}
+          </Box>
+        )}
+      </Box>
+
+      {/* Área de input */}
+      <Box component="footer" sx={{ ...COLUMN, pt: 1, pb: 1.5 }}>
+        <SendMessageForm
+          onSendMessage={handleSendMessage}
+          disabled={!isReady || isLoading}
+          placeholder={isReady ? 'Digite sua mensagem...' : 'Aguardando conexão com o servidor...'}
+        />
+        <Typography sx={{ mt: 1, fontSize: 12, textAlign: 'center', color: 'text.secondary' }}>
+          A IA pode cometer erros. Confira as informações importantes.
+        </Typography>
+      </Box>
 
       {/* Snackbar para notificações */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={3000}
         onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       >
         <Alert 
           onClose={handleCloseSnackbar} 
           severity={snackbar.severity}
+          variant="filled"
           sx={{ width: '100%' }}
         >
           {snackbar.message}
