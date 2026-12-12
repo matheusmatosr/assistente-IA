@@ -1,12 +1,16 @@
-## 🤖 Chat IA: Interface de conversação com modelo Qwen2
+## 🤖 Assistente IA: tire dúvidas e gere código com o modelo Qwen2
 
-Chat interativo com inteligência artificial capaz de:
+Assistente de inteligência artificial que roda localmente, sem depender de APIs pagas, com:
 
 - Conversação em tempo real com modelo LLM
 - Histórico de conversas persistente
 - Copiar respostas da IA
 - Visualização do status de conexão
 - Configuração de parâmetros do modelo
+- Sugestões de perguntas na tela inicial
+- Respostas formatadas (código, listas e negrito)
+
+![Tela inicial do Assistente IA](docs/screenshot.png)
 
 🚀 Tecnologias Utilizadas
 
@@ -26,7 +30,7 @@ Chat interativo com inteligência artificial capaz de:
 1. Clone este repositório
 
 ```bash
-git clone https://github.com/matheusmatosr/chat-IA.git
+git clone https://github.com/matheusmatosr/assistente-IA.git
 ```
 
 ### ⚙️ Configuração do Ambiente
